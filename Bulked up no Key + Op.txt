@@ -1,0 +1,532 @@
+-- Terminated_Fear - Bulked Up OP GUI
+-- Single-file LocalScript for executors (no externals)
+
+-- // Services
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+
+-- // Shortcuts
+local function safeChar(plr)
+    plr = plr or LocalPlayer
+    local c = plr.Character or plr.CharacterAdded:Wait()
+    local hrp = c:WaitForChild("HumanoidRootPart", 5)
+    local hum = c:WaitForChild("Humanoid", 5)
+    return c, hrp, hum
+end
+
+local function notify(txt)
+    pcall(function()
+        game.StarterGui:SetCore("SendNotification", {Title="Terminated_Fear", Text=tostring(txt), Duration=3})
+    end)
+end
+
+-- // UI Factory
+local function inst(class, props, parent)
+    local o = Instance.new(class)
+    for k,v in pairs(props or {}) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
+end
+
+-- // Root GUI
+local gui = inst("ScreenGui", {Name="Terminated_Fear_BU_OP", ResetOnSpawn=false, ZIndexBehavior=Enum.ZIndexBehavior.Global}, game:GetService("CoreGui"))
+
+local main = inst("Frame", {
+    AnchorPoint = Vector2.new(0.5,0.5),
+    Position = UDim2.new(0.5,0,0.5,0),
+    Size = UDim2.new(0,520,0,360),
+    BackgroundColor3 = Color3.fromRGB(10,10,14),
+    BorderSizePixel = 0,
+}, gui)
+
+local corner = inst("UICorner",{CornerRadius=UDim.new(0,18)}, main)
+local shadow = inst("ImageLabel",{
+    Name="Shadow", BackgroundTransparency=1,
+    Image="rbxassetid://5028857084", ImageTransparency=0.25, ScaleType=Enum.ScaleType.Slice, SliceCenter=Rect.new(24,24,276,276),
+    Size=UDim2.new(1,40,1,40), Position=UDim2.new(0,-20,0,-20), ZIndex=0
+}, main)
+
+local header = inst("Frame", {
+    Size = UDim2.new(1,0,0,46), BackgroundColor3 = Color3.fromRGB(18,18,26), BorderSizePixel = 0
+}, main)
+inst("UICorner",{CornerRadius=UDim.new(0,18)}, header)
+local title = inst("TextLabel", {
+    Text = "TERMINATED_FEAR — Bulked Up OP",
+    Font = Enum.Font.GothamBold, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
+    Position = UDim2.new(0,18,0,0), Size = UDim2.new(1,-120,1,0),
+    TextColor3 = Color3.fromRGB(160,240,255), BackgroundTransparency=1
+}, header)
+
+-- Top-right buttons
+local closeBtn = inst("TextButton", {
+    Text = "✕", Font=Enum.Font.GothamBold, TextSize=16, TextColor3=Color3.new(1,1,1),
+    Size=UDim2.new(0,36,0,28), Position=UDim2.new(1,-44,0.5,-14),
+    BackgroundColor3 = Color3.fromRGB(40,20,40), AutoButtonColor=true
+}, header)
+inst("UICorner",{CornerRadius=UDim.new(0,10)}, closeBtn)
+
+local minBtn = inst("TextButton", {
+    Text = "—", Font=Enum.Font.GothamBold, TextSize=16, TextColor3=Color3.new(1,1,1),
+    Size=UDim2.new(0,36,0,28), Position=UDim2.new(1,-88,0.5,-14),
+    BackgroundColor3 = Color3.fromRGB(20,40,40), AutoButtonColor=true
+}, header)
+inst("UICorner",{CornerRadius=UDim.new(0,10)}, minBtn)
+
+-- Dragging
+do
+    local dragging, dragStart, startPos
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = main.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+minBtn.MouseButton1Click:Connect(function()
+    main.Visible = not main.Visible
+end)
+closeBtn.MouseButton1Click:Connect(function()
+    gui:Destroy()
+end)
+
+-- Tabs
+local tabBar = inst("Frame", {
+    Size = UDim2.new(0,130,1,-46), Position=UDim2.new(0,0,0,46),
+    BackgroundColor3 = Color3.fromRGB(14,14,20), BorderSizePixel=0
+}, main)
+
+local content = inst("Frame", {
+    Size = UDim2.new(1,-130,1,-46), Position=UDim2.new(0,130,0,46),
+    BackgroundTransparency=1
+}, main)
+
+local function mkTab(text)
+    local b = inst("TextButton",{
+        Text=text, Font=Enum.Font.GothamBold, TextSize=14,
+        Size=UDim2.new(1,-20,0,36), Position=UDim2.new(0,10,0,0),
+        BackgroundColor3=Color3.fromRGB(22,22,32), TextColor3=Color3.fromRGB(220,230,255),
+        AutoButtonColor=true
+    }, tabBar)
+    inst("UICorner",{CornerRadius=UDim.new(0,12)}, b)
+    return b
+end
+
+local pages = {}
+local function mkPage(name)
+    local p = inst("Frame",{Name=name, Size=UDim2.new(1,0,1,0), BackgroundTransparency=1, Visible=false}, content)
+    pages[name]=p
+    return p
+end
+
+local tabs = {
+    {"Main"},
+    {"Teleport"},
+    {"Tools"},
+    {"Player Mods"}
+}
+local tabButtons = {}
+local y = 10
+for _,t in ipairs(tabs) do
+    local b = mkTab(t[1]); b.Position = UDim2.new(0,10,0,y)
+    y = y + 42
+    tabButtons[t[1]] = b
+end
+local function showPage(name)
+    for n,pg in pairs(pages) do pg.Visible = (n==name) end
+    for n,btn in pairs(tabButtons) do
+        TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundColor3 = n==name and Color3.fromRGB(35,35,60) or Color3.fromRGB(22,22,32)}):Play()
+    end
+end
+
+-- Pages
+local mainPage = mkPage("Main")
+local tpPage   = mkPage("Teleport")
+local toolsPage= mkPage("Tools")
+local modsPage = mkPage("Player Mods")
+
+for name,btn in pairs(tabButtons) do
+    btn.MouseButton1Click:Connect(function() showPage(name) end)
+end
+showPage("Main")
+
+-- Helpers
+local function listPlayers()
+    local t={}
+    for _,p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+            table.insert(t,p)
+        end
+    end
+    return t
+end
+
+local function randomPlayer()
+    local t = listPlayers()
+    if #t==0 then return nil end
+    return t[math.random(1,#t)]
+end
+
+local function tpNear(hrp, targetHRP)
+    if not (hrp and targetHRP) then return end
+    local dir = Vector3.new(math.random(-8,8),0,math.random(-8,8)).Unit
+    local offset = dir * math.random(3,6)
+    hrp.CFrame = targetHRP.CFrame * CFrame.new(offset.X, 0, offset.Z)
+end
+
+local function equipToolByName(name)
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if not bp then return nil end
+    local tool
+    for _,t in ipairs(bp:GetChildren()) do
+        if t:IsA("Tool") and t.Name == name then tool=t break end
+    end
+    if tool then
+        tool.Parent = char
+        task.wait()
+        return tool
+    end
+    return nil
+end
+
+local function currentlyEquippedTool()
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    for _,t in ipairs(char:GetChildren()) do
+        if t:IsA("Tool") then return t end
+    end
+    return nil
+end
+
+local function tryPunchOrActivate()
+    -- Try tool Activate
+    local tool = currentlyEquippedTool()
+    if tool and tool:FindFirstChild("Activate") then
+        pcall(function() tool:Activate() end)
+        return
+    end
+    -- Fallback: fire tool events if present
+    if tool then
+        pcall(function()
+            if tool:FindFirstChild("RemoteEvent") then tool.RemoteEvent:FireServer() end
+            if tool:FindFirstChild("Remote") then tool.Remote:FireServer() end
+        end)
+    end
+    -- As another fallback, small body-velocity nudge to register hits
+    local _, hrp, hum = safeChar(LocalPlayer)
+    if hrp and hum then
+        hrp.Velocity = hrp.CFrame.LookVector * 40
+    end
+end
+
+-- UI Controls (common)
+local function mkLabel(parent, text, posY)
+    return inst("TextLabel", {
+        BackgroundTransparency=1, Text=text, Font=Enum.Font.Gotham, TextSize=14,
+        TextColor3=Color3.fromRGB(210,220,255), TextXAlignment=Enum.TextXAlignment.Left,
+        Position=UDim2.new(0,18,0,posY), Size=UDim2.new(1,-36,0,22)
+    }, parent)
+end
+
+local function mkToggle(parent, text, posY)
+    local holder = inst("Frame", {BackgroundTransparency=1, Position=UDim2.new(0,16,0,posY), Size=UDim2.new(1,-32,0,32)}, parent)
+    local btn = inst("TextButton", {
+        Text=text.." [OFF]", Font=Enum.Font.GothamBold, TextSize=14, TextColor3=Color3.fromRGB(230,240,255),
+        BackgroundColor3=Color3.fromRGB(28,28,40), Size=UDim2.new(0,210,0,28)
+    }, holder)
+    inst("UICorner",{CornerRadius=UDim.new(0,10)}, btn)
+    local state=false
+    return btn, function(v)
+        state = (v==nil) and not state or v
+        btn.Text = text .. (state and " [ON]" or " [OFF]")
+        TweenService:Create(btn,TweenInfo.new(0.12),{BackgroundColor3 = state and Color3.fromRGB(45,45,80) or Color3.fromRGB(28,28,40)}):Play()
+        return state
+    end, function() return state end
+end
+
+local function mkButton(parent, text, posY, cb)
+    local btn = inst("TextButton", {
+        Text=text, Font=Enum.Font.GothamBold, TextSize=14, TextColor3=Color3.fromRGB(230,240,255),
+        BackgroundColor3=Color3.fromRGB(28,28,40), Size=UDim2.new(0,210,0,28),
+        Position=UDim2.new(0,16,0,posY)
+    }, parent); inst("UICorner",{CornerRadius=UDim.new(0,10)}, btn)
+    btn.MouseButton1Click:Connect(function() pcall(cb) end)
+    return btn
+end
+
+local function mkDropdown(parent, labelText, posY, getItemsFn, onSelect)
+    mkLabel(parent, labelText, posY-18)
+    local box = inst("TextButton", {
+        Text = "Select…", Font=Enum.Font.Gotham, TextSize=14, TextXAlignment=Enum.TextXAlignment.Left,
+        TextColor3 = Color3.fromRGB(220,230,255),
+        BackgroundColor3 = Color3.fromRGB(28,28,40),
+        Size=UDim2.new(0,230,0,28), Position=UDim2.new(0,16,0,posY)
+    }, parent); inst("UICorner",{CornerRadius=UDim.new(0,10)}, box)
+    local listFrame = inst("Frame", {Visible=false, BackgroundColor3=Color3.fromRGB(20,20,30), Size=UDim2.new(0,230,0,120), Position=UDim2.new(0,16,0,posY+30)}, parent)
+    inst("UICorner",{CornerRadius=UDim.new(0,10)}, listFrame)
+    local scroll = inst("ScrollingFrame", {BackgroundTransparency=1, Size=UDim2.new(1,0,1,0), CanvasSize=UDim2.new(0,0,0,0), ScrollBarThickness=4}, listFrame)
+
+    local function refresh()
+        for _,c in pairs(scroll:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+        local items = {}
+        pcall(function() items = getItemsFn() or {} end)
+        local yoff=4
+        for _,item in ipairs(items) do
+            local it = inst("TextButton", {
+                Text=tostring(item), Font=Enum.Font.Gotham, TextSize=14, TextXAlignment=Enum.TextXAlignment.Left,
+                TextColor3=Color3.fromRGB(230,240,255),
+                BackgroundColor3=Color3.fromRGB(34,34,54),
+                Size=UDim2.new(1,-8,0,26), Position=UDim2.new(0,4,0,yoff)
+            }, scroll)
+            inst("UICorner",{CornerRadius=UDim.new(0,8)}, it)
+            yoff = yoff + 30
+            it.MouseButton1Click:Connect(function()
+                box.Text = tostring(item)
+                listFrame.Visible=false
+                pcall(onSelect, tostring(item))
+            end)
+        end
+        scroll.CanvasSize = UDim2.new(0,0,0,math.max(0,yoff))
+    end
+
+    box.MouseButton1Click:Connect(function()
+        if not listFrame.Visible then refresh() end
+        listFrame.Visible = not listFrame.Visible
+    end)
+    UserInputService.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 and listFrame.Visible then
+            local pos = UserInputService:GetMouseLocation()
+            local abs = listFrame.AbsolutePosition
+            local size = listFrame.AbsoluteSize
+            if not (pos.X >= abs.X and pos.X <= abs.X+size.X and pos.Y >= abs.Y and pos.Y <= abs.Y+size.Y) then
+                listFrame.Visible=false
+            end
+        end
+    end)
+    return {
+        setText=function(t) box.Text=t end,
+        refresh=refresh
+    }
+end
+
+-- STATE
+local autoPunchOn=false
+local autoKickOn=false
+local selectedToolName=nil
+local flyOn=false
+local infJumpOn=false
+local walkspeed=16
+local jumppower=50
+
+-- MAIN TAB (Auto Punch / Auto Kick)
+local apBtn, apSet, apGet = mkToggle(mainPage, "Auto Punch (Random)", 18)
+local akBtn, akSet, akGet = mkToggle(mainPage, "Auto Kick (Random)", 58)
+
+local toolDD = mkDropdown(mainPage, "Kick Tool (from Backpack)", 110, function()
+    local names={}
+    local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if bp then
+        for _,t in ipairs(bp:GetChildren()) do
+            if t:IsA("Tool") then table.insert(names, t.Name) end
+        end
+    end
+    table.sort(names)
+    return names
+end, function(choice)
+    selectedToolName = choice
+    notify("Selected tool: "..choice)
+end)
+
+local oncePunch = mkButton(mainPage, "One-Tap: Random Punch", 160, function()
+    local _, myHRP = safeChar(LocalPlayer)
+    local target = randomPlayer()
+    if not (target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")) then return end
+    tpNear(myHRP, target.Character.HumanoidRootPart)
+    task.wait(0.05)
+    tryPunchOrActivate()
+end)
+
+local onceKick = mkButton(mainPage, "One-Tap: Random Kick (Tool)", 200, function()
+    if not selectedToolName then notify("Pick a tool first") return end
+    equipToolByName(selectedToolName)
+    local _, myHRP = safeChar(LocalPlayer)
+    local target = randomPlayer()
+    if not (target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")) then return end
+    tpNear(myHRP, target.Character.HumanoidRootPart)
+    task.wait(0.05)
+    tryPunchOrActivate()
+end)
+
+apBtn.MouseButton1Click:Connect(function()
+    autoPunchOn = apSet()
+end)
+akBtn.MouseButton1Click:Connect(function()
+    autoKickOn = akSet()
+    if autoKickOn and not selectedToolName then
+        notify("Tip: choose a Kick Tool in Tools tab")
+    end
+end)
+
+-- TELEPORT TAB (Player list)
+local playerDD = mkDropdown(tpPage, "Teleport to Player", 18, function()
+    local names={}
+    for _,p in ipairs(listPlayers()) do table.insert(names, p.Name) end
+    table.sort(names)
+    return names
+end, function(who)
+    local target = Players:FindFirstChild(who)
+    local _, myHRP = safeChar(LocalPlayer)
+    if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+        tpNear(myHRP, target.Character.HumanoidRootPart)
+    end
+end)
+mkButton(tpPage, "Refresh Players", 66, function() playerDD.refresh() end)
+
+-- TOOLS TAB (choose tool, equip, spam)
+mkLabel(toolsPage, "Select a tool below for kicking/throwing:", 10)
+local toolPick = mkDropdown(toolsPage, "Backpack Tools", 36, function()
+    local names={}
+    local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if bp then
+        for _,t in ipairs(bp:GetChildren()) do
+            if t:IsA("Tool") then table.insert(names, t.Name) end
+        end
+    end
+    table.sort(names)
+    return names
+end, function(name)
+    selectedToolName = name
+    equipToolByName(name)
+end)
+
+mkButton(toolsPage, "Equip Selected Tool", 84, function()
+    if not selectedToolName then notify("Pick a tool first") return end
+    equipToolByName(selectedToolName)
+end)
+
+mkButton(toolsPage, "Spam Activate (held tool)", 124, function()
+    local t0 = tick()
+    while tick()-t0 < 2 do
+        tryPunchOrActivate()
+        task.wait(0.05)
+    end
+end)
+
+-- PLAYER MODS (speed, jump, fly, infinite jump)
+mkLabel(modsPage, "Movement", 6)
+
+local wsLabel = mkLabel(modsPage, "WalkSpeed: 16", 28)
+local wsSlider = inst("TextButton", {Text="", BackgroundColor3=Color3.fromRGB(28,28,40), Size=UDim2.new(0,280,0,10), Position=UDim2.new(0,16,0,50)}, modsPage)
+inst("UICorner",{CornerRadius=UDim.new(0,6)}, wsSlider)
+local wsHandle = inst("Frame",{BackgroundColor3=Color3.fromRGB(60,60,90), Size=UDim2.new(0,8,1,0)}, wsSlider)
+local wsMin, wsMax = 16, 120
+local function setWSByX(x)
+    x = math.clamp(x, 0, wsSlider.AbsoluteSize.X)
+    wsHandle.Position = UDim2.new(0,x-4,0,0)
+    local pct = x / wsSlider.AbsoluteSize.X
+    walkspeed = math.floor(wsMin + (wsMax-wsMin)*pct + 0.5)
+    wsLabel.Text = "WalkSpeed: "..walkspeed
+    local _,_,hum = safeChar(LocalPlayer)
+    if hum then hum.WalkSpeed = walkspeed end
+end
+wsSlider.InputBegan:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton1 then
+        setWSByX((UserInputService:GetMouseLocation().X - wsSlider.AbsolutePosition.X))
+    end
+end)
+UserInputService.InputChanged:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseMovement and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+        setWSByX((UserInputService:GetMouseLocation().X - wsSlider.AbsolutePosition.X))
+    end
+end)
+
+local jpLabel = mkLabel(modsPage, "JumpPower: 50", 72)
+local jpSlider = inst("TextButton", {Text="", BackgroundColor3=Color3.fromRGB(28,28,40), Size=UDim2.new(0,280,0,10), Position=UDim2.new(0,16,0,94)}, modsPage)
+inst("UICorner",{CornerRadius=UDim.new(0,6)}, jpSlider)
+local jpHandle = inst("Frame",{BackgroundColor3=Color3.fromRGB(60,60,90), Size=UDim2.new(0,8,1,0)}, jpSlider)
+local jpMin, jpMax = 50, 200
+local function setJPByX(x)
+    x = math.clamp(x, 0, jpSlider.AbsoluteSize.X)
+    jpHandle.Position = UDim2.new(0,x-4,0,0)
+    local pct = x / jpSlider.AbsoluteSize.X
+    jumppower = math.floor(jpMin + (jpMax-jpMin)*pct + 0.5)
+    jpLabel.Text = "JumpPower: "..jumppower
+    local _,_,hum = safeChar(LocalPlayer)
+    if hum then hum.UseJumpPower = true hum.JumpPower = jumppower end
+end
+jpSlider.InputBegan:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseButton1 then
+        setJPByX((UserInputService:GetMouseLocation().X - jpSlider.AbsolutePosition.X))
+    end
+end)
+UserInputService.InputChanged:Connect(function(i)
+    if i.UserInputType==Enum.UserInputType.MouseMovement and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+        setJPByX((UserInputService:GetMouseLocation().X - jpSlider.AbsolutePosition.X))
+    end
+end)
+
+local flyBtn, flySet, flyGet = mkToggle(modsPage, "Fly (F key toggle)", 122)
+local infBtn, infSet, infGet = mkToggle(modsPage, "Infinite Jump", 162)
+
+flyBtn.MouseButton1Click:Connect(function() flyOn = flySet() end)
+infBtn.MouseButton1Click:Connect(function() infJumpOn = infSet() end)
+
+-- Fly logic
+local flyBV, flyBG
+RunService.RenderStepped:Connect(function(dt)
+    if not flyOn then
+        if flyBV then flyBV:Destroy() flyBV=nil end
+        if flyBG then flyBG:Destroy() flyBG=nil end
+        return
+    end
+    local char, hrp, hum = safeChar(LocalPlayer)
+    if not (char and hrp and hum) then return end
+    if not flyBV then
+        flyBV = Instance.new("BodyVelocity"); flyBV.MaxForce=Vector3.new(1e5,1e5,1e5); flyBV.P=1e5; flyBV.Parent=hrp
+    end
+    if not flyBG then
+        flyBG = Instance.new("BodyGyro"); flyBG.MaxTorque=Vector3.new(1e5,1e5,1e5); flyBG.P=1e5; flyBG.Parent=hrp
+    end
+    local move = Vector3.new(0,0,0)
+    if UserInputService:IsKeyDown(Enum.KeyCode.W) then move = move + workspace.CurrentCamera.CFrame.LookVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.S) then move = move - workspace.CurrentCamera.CFrame.LookVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.A) then move = move - workspace.CurrentCamera.CFrame.RightVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.D) then move = move + workspace.CurrentCamera.CFrame.RightVector end
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0,1,0) end
+    if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then move = move - Vector3.new(0,1,0) end
+    flyBV.Velocity = move.Unit * (move.Magnitude>0 and math.max(50, walkspeed*2) or 0)
+    flyBG.CFrame = workspace.CurrentCamera.CFrame
+end)
+
+UserInputService.InputBegan:Connect(function(i,gp)
+    if gp then return end
+    if i.KeyCode == Enum.KeyCode.F then
+        flyOn = not flyOn
+        flySet(flyOn)
+    end
+end)
+
+-- Infinite jump logic (fixed)
+UserInputService.JumpRequest:Connect(function()
+    if infJumpOn then
+        local _, _, hum = safeChar(LocalPlayer)
+        if hum then
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end
+end)
